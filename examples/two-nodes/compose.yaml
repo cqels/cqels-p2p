@@ -1,0 +1,64 @@
+# A relay hub and two nodes, the same settings as start-local.sh. Run ./init.sh once first: it creates the keys and
+# writes the PeerIDs to .env.
+x-node: &node
+  image: eclipse-temurin:17-jre
+  user: "${NODE_UID}:${NODE_GID}"
+  volumes:
+    - ${CQELS_HOME}:/opt/cqels:ro
+    - ./run:/run/cqels
+  command: >-
+    java --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED
+    --add-opens java.base/sun.nio.ch=ALL-UNNAMED -cp /opt/cqels/cqels-mcp.jar:/opt/cqels/lib/*
+    org.cqels.mcp.server.CqelsMcpServerLauncher
+
+x-env: &env
+  CQELS_MCP_TRANSPORT: http
+  CQELS_MCP_HTTP_HOST: 0.0.0.0   # inside the container; published on 127.0.0.1 only, below
+  CQELS_P2P_ENABLED: "true"
+
+services:
+  hub:
+    <<: *node
+    environment:
+      <<: *env
+      CQELS_P2P_KEY_FILE: /run/cqels/hub.key
+      CQELS_P2P_LISTEN: /ip4/0.0.0.0/tcp/4100
+      CQELS_P2P_RELAY_HUB: "true"
+      CQELS_P2P_RELAY_ALLOW: ${A_ID},${B_ID}
+    ports: ["127.0.0.1:3100:3000"]
+    networks:
+      p2p:
+        ipv4_address: 10.77.0.10
+
+  a:
+    <<: *node
+    depends_on: [hub]
+    environment:
+      <<: *env
+      CQELS_P2P_KEY_FILE: /run/cqels/a.key
+      CQELS_P2P_RELAY_VIA: /ip4/10.77.0.10/tcp/4100/p2p/${HUB_ID}
+      CQELS_P2P_LV_EXPORTS: urn:example:yard-A|urn:example:yard-A/hw|urn:example:profile:hw|stream:yardObs
+      CQELS_P2P_QUERY_SERVE: "true"
+      CQELS_P2P_QUERY_ALLOW: ${B_ID}
+      CQELS_P2P_QUERY_GRAPHS: cqels://memory/longterm
+    ports: ["127.0.0.1:3101:3000"]
+    networks: [p2p]
+
+  b:
+    <<: *node
+    depends_on: [hub]
+    environment:
+      <<: *env
+      CQELS_P2P_KEY_FILE: /run/cqels/b.key
+      CQELS_P2P_RELAY_VIA: /ip4/10.77.0.10/tcp/4100/p2p/${HUB_ID}
+      CQELS_P2P_LV_SUBSCRIBE: /ip4/10.77.0.10/tcp/4100/p2p/${HUB_ID}/p2p-circuit/p2p/${A_ID}|urn:example:yard-A|urn:example:yard-A/hw
+      CQELS_P2P_LV_ENGINE_BRIDGE: "true"
+      CQELS_P2P_QUERY_PEERS: yard=/ip4/10.77.0.10/tcp/4100/p2p/${HUB_ID}/p2p-circuit/p2p/${A_ID}
+    ports: ["127.0.0.1:3102:3000"]
+    networks: [p2p]
+
+networks:
+  p2p:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24

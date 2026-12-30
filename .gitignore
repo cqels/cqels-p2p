@@ -1,0 +1,12 @@
+target/
+.flattened-pom.xml
+*.class
+*.key
+*.log
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.DS_Store

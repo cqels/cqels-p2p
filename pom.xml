@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.cqels</groupId>
+        <artifactId>cqels-parent</artifactId>
+        <version>2.0.0-alpha.24</version>
+        <relativePath/>
+    </parent>
+
+    <artifactId>cqels-p2p</artifactId>
+    <name>CQELS P2P</name>
+    <description>Peer-to-peer plugin for the CQELS MCP server: live views of RDF streams, SPARQL queries between
+        nodes and a relay hub for nodes behind NAT, over jvm-libp2p (TCP, Noise, mplex, gossipsub).</description>
+    <url>https://github.com/cqels/cqels-p2p</url>
+    <scm>
+        <url>https://github.com/cqels/cqels-p2p</url>
+        <connection>scm:git:https://github.com/cqels/cqels-p2p.git</connection>
+    </scm>
+
+    <properties>
+        <!-- Releases are published by the maintainers' release job, not by `mvn deploy`. -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- The tests run real loopback networks at production timing: all classes in one JVM take about 31
+             minutes, so the parent's 600 s cap per test JVM is too short. Every network test has its own @Timeout;
+             this cap only ends a hung JVM. Override with -Dsurefire.fork.timeout. -->
+        <surefire.fork.timeout>2700</surefire.fork.timeout>
+        <!-- The Netty line jvm-libp2p resolves. RDF4J 5's parent manages Netty 4.1.111 through the
+             imported rdf4j-bom, which would otherwise replace it (NoClassDefFoundError:
+             io/netty/channel/MultiThreadIoEventLoopGroup in every host test). -->
+        <netty.version>4.2.10.Final</netty.version>
+        <netty.tcnative.version>2.0.76.Final</netty.tcnative.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- jvm-libp2p's Kotlin line; the parent pins 1.9.25 for mapdb 3, which this module has only on its test
+                 classpath (through rdf4j-sail-nativerdf); its tests open no mapdb store. -->
+            <dependency>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-stdlib</artifactId>
+                <version>1.6.21</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-common</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-buffer</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-transport</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-resolver</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-handler</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-transport-native-unix-common</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-base</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-http</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-compression</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-protobuf</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-transport-classes-epoll</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-native-quic</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec-classes-quic</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-classes</artifactId>
+                <version>${netty.tcnative.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+                <classifier>linux-x86_64</classifier>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+                <classifier>linux-aarch_64</classifier>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+                <classifier>osx-x86_64</classifier>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+                <classifier>osx-aarch_64</classifier>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${netty.tcnative.version}</version>
+                <classifier>windows-x86_64</classifier>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- jvm-libp2p and two of its dependencies are not on Maven Central. Releases only. -->
+    <repositories>
+        <!-- The CQELS engine (anonymous read). -->
+        <repository>
+            <id>cqels</id>
+            <url>https://maven.cqels.org/releases</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <!-- Hosts io.libp2p:jvm-libp2p itself (the libp2p org's canonical Maven repo). -->
+        <repository>
+            <id>libp2p-cloudsmith</id>
+            <url>https://dl.cloudsmith.io/public/libp2p/jvm-libp2p/maven/</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <!-- Hosts the transitive tech.pegasys:noise-java:22.1.0 (Noise handshake). -->
+        <repository>
+            <id>consensys-cloudsmith</id>
+            <url>https://artifacts.consensys.net/public/maven/maven/</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <!-- Hosts the transitive com.github.multiformats:java-multibase:v1.1.1. -->
+        <repository>
+            <id>jitpack</id>
+            <url>https://jitpack.io</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.cqels</groupId>
+            <artifactId>cqels-plugin-spi</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- NOTE: jvm-libp2p pins guava 33.3.1-jre, but the parent's explicit guava entry in
+             dependencyManagement (guava.version) replaces it. P2pGossipsubTwoNodeTest runs against the real
+             resolved classpath and is the regression guard for that override. -->
+        <dependency>
+            <groupId>io.libp2p</groupId>
+            <artifactId>jvm-libp2p</artifactId>
+            <version>1.3.5-RELEASE</version>
+        </dependency>
+
+        <!-- jvm-libp2p declares kotlin-stdlib at RUNTIME scope, but its Java-visible signatures reference
+             kotlin.Unit / kotlin.jvm.functions.Function0 (e.g. PubsubPublisherApi.publish returns
+             CompletableFuture<kotlin.Unit>), so javac needs the stdlib on the COMPILE classpath. Same 1.6.21
+             the library pins — no Kotlin compiler is ever invoked, we compile Java only. -->
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-stdlib-jdk8</artifactId>
+            <version>1.6.21</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+
+        <!-- /cqels/query/1.0 writes SELECT/ASK answers as SPARQL JSON results; the engine does not
+             bring a writer for it. BOM-managed. -->
+        <dependency>
+            <groupId>org.eclipse.rdf4j</groupId>
+            <artifactId>rdf4j-queryresultio-sparqljson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The peer-query isolation tests run on the store CqelsMcpServer injects with rdfStorePath too. -->
+        <dependency>
+            <groupId>org.eclipse.rdf4j</groupId>
+            <artifactId>rdf4j-sail-nativerdf</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <!-- RDF4J 5's rdf4j-collection-factory-mapdb3 brings org.lz4:lz4-java 1.8.0 (High CVEs); the
+                     maintained fork at.yawk.lz4:lz4-java (same net.jpountz packages) replaces it, as for TsFile. -->
+                <exclusion>
+                    <groupId>org.lz4</groupId>
+                    <artifactId>lz4-java</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>at.yawk.lz4</groupId>
+            <artifactId>lz4-java</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- target/cqels-p2p-<version>-plugin.zip: what a user unpacks next to the server jar. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>3.7.1</version>
+                <executions>
+                    <execution>
+                        <id>plugin-zip</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>src/assembly/plugin.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
