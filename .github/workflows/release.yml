@@ -1,0 +1,132 @@
+# Builds, tests and signs a release, and leaves it as a DRAFT on the releases page. Publishing the draft by hand
+# creates the tag. See RELEASING.md.
+name: release
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: release
+jobs:
+  # Runs Maven plugins, tests and the example, so it gets no write access and no signing identity.
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No Maven cache: a release resolves its dependencies afresh.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Check the version
+        id: version
+        run: |
+          version=$(python3 -c "
+          import xml.etree.ElementTree as E
+          print(E.parse('pom.xml').find('{*}parent/{*}version').text)")
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || { echo "::error::'$version' is not a release version"; exit 1; }
+          tag=$(git ls-remote origin "refs/tags/v$version") # on its own line, so that a failed lookup stops the job
+          if [ -n "$tag" ]; then
+            echo "::error::v$version is already released"; exit 1
+          fi
+          grep -qxF "## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section '## $version'"; exit 1; }
+          grep -qF "| $version | $version |" COMPATIBILITY.md || { echo "::error::COMPATIBILITY.md has no row for $version"; exit 1; }
+          grep -qF "cqels-p2p-$version-plugin.zip" README.md || { echo "::error::README.md does not name cqels-p2p-$version-plugin.zip"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: mvn -B verify
+
+      - name: Run the two-node example from the zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          work=$RUNNER_TEMP/example
+          unzip -q "target/cqels-p2p-$VERSION-plugin.zip" -d "$work"
+          cd "$work/cqels-p2p-$VERSION"
+          curl -fsSL --retry 3 -o cqels-mcp.jar \
+            "https://github.com/cqels/CQELS4J/releases/download/v$VERSION/cqels-mcp-$VERSION-shaded.jar"
+          CQELS_HOME=$PWD examples/two-nodes/start-local.sh > "$RUNNER_TEMP/servers.log" 2>&1 &
+          servers=$!
+          for _ in $(seq 1 120); do
+            grep -q '^Running:' "$RUNNER_TEMP/servers.log" && break
+            kill -0 "$servers" 2>/dev/null || break
+            sleep 1
+          done
+          grep -q '^Running:' "$RUNNER_TEMP/servers.log" || { cat "$RUNNER_TEMP/servers.log"; exit 1; }
+          examples/two-nodes/try.sh
+          kill "$servers"
+
+      - name: Write the checksums and the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir dist
+          cp "target/cqels-p2p-$VERSION-plugin.zip" dist/
+          (cd dist && sha256sum "cqels-p2p-$VERSION-plugin.zip" > SHA256SUMS && cat SHA256SUMS)
+          tree=https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION
+          {
+            awk -v h="## $VERSION" '/^## /{p = ($0 == h); next} p' CHANGELOG.md | sed "s#](docs/#]($tree/docs/#g"
+            printf '\n## Install\n\n'
+            echo "Use this zip with \`cqels-mcp-$VERSION-shaded.jar\` from the [CQELS4J release](https://github.com/cqels/CQELS4J/releases/tag/v$VERSION) and follow the [README]($tree/README.md#install). Read the [security notes]($tree/SECURITY.md) before you open a port; they also show how to verify the download."
+          } > notes.md
+          cat notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: target/surefire-reports
+
+  # Runs nothing from the build: it signs the files and uploads them.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign as this workflow
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        with:
+          cosign-release: v3.0.6
+      - name: Sign the checksums and verify the signature
+        working-directory: dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          existing=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"v$VERSION\") | .html_url")
+          if [ -n "$existing" ]; then
+            echo "::error::a release or draft for v$VERSION already exists: $existing"; exit 1
+          fi
+          prerelease=()
+          [[ $VERSION == *-* ]] && prerelease=(--prerelease)
+          gh release create "v$VERSION" --draft "${prerelease[@]}" --target "$GITHUB_SHA" \
+            --title "CQELS P2P $VERSION" --notes-file notes.md dist/*
