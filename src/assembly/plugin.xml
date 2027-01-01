@@ -61,6 +61,7 @@
                 <include>examples/**</include>
             </includes>
             <excludes>
+                <exclude>**/target/**</exclude>
                 <exclude>**/run/**</exclude>
                 <exclude>**/.env</exclude>
                 <exclude>**/*.sh</exclude>
@@ -71,6 +72,10 @@
             <includes>
                 <include>examples/**/*.sh</include>
             </includes>
+            <excludes>
+                <exclude>**/target/**</exclude>
+                <exclude>**/run/**</exclude>
+            </excludes>
             <outputDirectory/>
             <fileMode>0755</fileMode>
         </fileSet>

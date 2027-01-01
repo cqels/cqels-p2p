@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>org.cqels.examples</groupId>
+    <artifactId>depot-fleet</artifactId>
+    <version>2.0.0-alpha.24</version>
+    <name>CQELS P2P example: depot fleet</name>
+
+    <properties>
+        <cqels.version>2.0.0-alpha.24</cqels.version>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>cqels</id>
+            <url>https://maven.cqels.org/releases</url>
+        </repository>
+        <repository>
+            <id>libp2p-cloudsmith</id>
+            <url>https://dl.cloudsmith.io/public/libp2p/jvm-libp2p/maven/</url>
+        </repository>
+        <repository>
+            <id>consensys-cloudsmith</id>
+            <url>https://artifacts.consensys.net/public/maven/maven/</url>
+        </repository>
+        <repository>
+            <id>jitpack</id>
+            <url>https://jitpack.io</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.cqels</groupId>
+            <artifactId>cqels-engine</artifactId>
+            <version>${cqels.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.cqels</groupId>
+            <artifactId>cqels-p2p</artifactId>
+            <version>${cqels.version}</version>
+        </dependency>
+        <!-- So that each node's log file shows warnings and errors. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>2.0.9</version>
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Pinned, so that the Maven version does not choose them: Maven 3.8 would take a compiler plugin
+                     that does not know maven.compiler.release. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.13.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.1</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <!-- Puts every library into target/lib, so that run.sh starts the nodes with plain java. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <!-- jvm-libp2p declares native QUIC and TLS libraries; the plugin uses TCP with Noise. -->
+                            <excludeArtifactIds>netty-codec-native-quic,netty-tcnative-boringssl-static</excludeArtifactIds>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
