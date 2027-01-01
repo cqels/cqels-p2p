@@ -96,21 +96,20 @@ final class Nodes implements AutoCloseable {
                 lines.clear();
                 mark = 0;
             }
+            // The node's output goes to its log; a restarted node goes on in the same log.
+            PrintWriter log = new PrintWriter(Files.newBufferedWriter(dir.resolve(name + ".log"),
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                    restarted ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING), true);
             process = builder.start();
             Process started = process;
-            boolean append = restarted;
-            reader = new Thread(() -> copyOutput(started, append), name + "-output");
+            reader = new Thread(() -> copyOutput(started, log), name + "-output");
             reader.setDaemon(true);
             reader.start();
             peerId = expect(30, "READY ").substring("READY ".length()).trim();
         }
 
-        /** Copies the node's output to its log; a restarted node goes on in the same log. */
-        private void copyOutput(Process from, boolean append) {
-            try (BufferedReader in = from.inputReader(StandardCharsets.UTF_8);
-                 PrintWriter log = new PrintWriter(Files.newBufferedWriter(dir.resolve(name + ".log"),
-                         StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                         append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING), true)) {
+        private void copyOutput(Process from, PrintWriter log) {
+            try (BufferedReader in = from.inputReader(StandardCharsets.UTF_8); log) {
                 for (String line; (line = in.readLine()) != null; ) {
                     log.println(line);
                     synchronized (lines) {

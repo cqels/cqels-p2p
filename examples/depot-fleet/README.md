@@ -12,8 +12,9 @@ plugin on it; there is no MCP server.
 ## Run
 
 Needs a JDK 17+, Maven 3.8+ and a checkout of this repository: the first run builds the plugin from its source,
-and then the example, which takes a few minutes. The build writes to `target/` here and at the repository root,
-downloads libraries into your local Maven repository, and installs nothing into it. The hub uses port 4200 on
+and then the example, which takes a few minutes. The build writes only inside the checkout (the `target/`
+directories and a generated `.flattened-pom.xml`), downloads libraries into your local Maven repository, and
+installs nothing into it. The hub uses port 4200 on
 127.0.0.1; set `HUB_PORT` to change it.
 
 ```bash

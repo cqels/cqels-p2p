@@ -50,7 +50,7 @@ jobs:
           java-version: 17
           cache: maven
       - name: Build the plugin and the examples
-        run: mvn -B -q -f examples/pom.xml package -DskipTests
+        run: examples/depot-fleet/run.sh build
       - name: Cross-depot live analytics
         run: examples/depot-fleet/run.sh live
       - name: Federated fleet query
