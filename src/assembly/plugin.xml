@@ -61,6 +61,7 @@
                 <include>examples/**</include>
             </includes>
             <excludes>
+                <exclude>**/target/**</exclude>
                 <exclude>**/run/**</exclude>
                 <exclude>**/.env</exclude>
                 <exclude>**/*.sh</exclude>

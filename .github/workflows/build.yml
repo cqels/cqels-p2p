@@ -32,3 +32,45 @@ jobs:
         with:
           name: test-reports
           path: target/surefire-reports
+
+  # Runs the examples as a user would: the plugin built from this commit, the released server jar.
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SERVER_JAR: https://github.com/cqels/CQELS4J/releases/download/v2.0.0-alpha.24/cqels-mcp-2.0.0-alpha.24-shaded.jar
+      SERVER_JAR_SHA256: b67e6ef157d20b78f9e7faca56119a0ccf808c370c3152f28b501307069b12b6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Build the plugin and the examples
+        run: mvn -B -q -f examples/pom.xml package -DskipTests
+      - name: Cross-depot live analytics
+        run: examples/depot-fleet/run.sh live
+      - name: Federated fleet query
+        run: examples/depot-fleet/run.sh federated
+      - name: Server directory for the MCP examples
+        run: |
+          mkdir cqels
+          curl -fsSL --retry 3 -o cqels/cqels-mcp.jar "$SERVER_JAR"
+          echo "$SERVER_JAR_SHA256  cqels/cqels-mcp.jar" | sha256sum -c -
+          unzip -q target/cqels-p2p-*-plugin.zip -d unzipped
+          cp -R unzipped/cqels-p2p-*/lib cqels/lib
+      - name: AI agents sharing memory
+        run: scripts/ci/run-mcp-example.sh examples/agents/start.sh examples/agents/try.sh
+      - name: A hub and two nodes
+        run: scripts/ci/run-mcp-example.sh examples/two-nodes/start-local.sh examples/two-nodes/try.sh
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: example-logs
+          path: |
+            examples/*/run/*.log
+            start.log
+

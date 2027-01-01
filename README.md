@@ -58,6 +58,22 @@ ok: B asked A a SPARQL query and got the fact stored at A
 
 [`examples/two-nodes`](examples/two-nodes/README.md) explains each step and has a Docker Compose version.
 
+## Use cases
+
+These [examples](examples/README.md) tell one story, a fleet operator with electric-vehicle depots behind NAT:
+
+- **[Cross-depot live analytics](examples/depot-fleet/README.md#use-case-1-cross-depot-live-analytics-runsh-live).**
+  One depot runs a windowed aggregate, a join with its own stream and an event pattern over another depot's charger
+  stream, finds a third depot by profile, and its queries answer again after the hub and the other depot restart.
+- **[Federated fleet query](examples/depot-fleet/README.md#use-case-2-federated-fleet-query-runsh-federated).**
+  The head office asks one SPARQL query over its own graph, two depots (`SERVICE <urn:cqels:peer:NAME>`) and an HTTP
+  SPARQL endpoint. Each depot decides who may ask and which graph they read.
+- **[AI agents sharing memory](examples/agents/README.md).** Two agents with a CQELS memory server each: one follows
+  the other's event stream and reads the part of its memory the other allows.
+
+The first two embed the engine and the plugin in plain Java programs, with no MCP server, and need a checkout of
+this repository.
+
 ## Run a node
 
 ```bash
